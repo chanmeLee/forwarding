@@ -1,19 +1,22 @@
 function snapshot(j,title){
  const {ref,po,route,goods,client,partner,qty,kg,cbm,weight,unit,kind,a,imp,bkg,carrier,container,seal,master,house,qno,sale}=j
  const rows=!imp&&sale?amounts(j).map(x=>[chargeNames[x.code],x.q+' '+x.unit,x.c+' '+x.sell,num(x.total)]):[]
- return {title,time:stamp(now()),ref,po,route,goods,client,partner,qty,kg,cbm,weight,unit,kind,a,imp,bkg,carrier,container,seal,master,house,qno,sale,rows,trip:j.trip&&{...j.trip},terms:j.entry.terms}
+ const e=j.entry,manual=title.startsWith('House')||title=='Arrival Notice'
+ const [sender,receiver]=parties(j)
+ return {sender,receiver,typed:manual?{ship:e.shipper,cons:e.consignee,service:e.service,depart:e.depart,arrive:e.arrive,box:e.box,seal:e.sealNo,weight:e.chargeable||e.rt}:null,memo:title=='Invoice'?e.invoiceMemo:'',title,time:stamp(now()),ref,po,route,goods,client,partner,qty,kg,cbm,weight,unit,kind,a,imp,bkg,carrier,container,seal,master,house,qno,sale,rows,trip:j.trip&&{...j.trip},terms:j.entry.terms}
 }
 function documentList(j){return S.files.map((f,i)=>f.ref==j.ref?B('▤ '+esc(f.name),'preview('+i+')','list'):'').join('')}
 function formHTML(f){
  let m=f.meta
  if(!m)return '<article class="formdoc"><h2>'+esc(f.name)+'</h2><pre>'+esc(f.body)+'</pre></article>'
  const money=['Invoice','Quotation'].includes(m.title),name=({'House BL':'BILL OF LADING','House AWB':'AIR WAYBILL','Invoice':'FREIGHT INVOICE'})[m.title]||m.title.toUpperCase()
- let cells=[[money?'BILL TO':'SHIPPER',money||!m.imp?m.client:m.partner],[money?'REFERENCE':'CONSIGNEE',money?m.qno||m.ref:m.imp?m.client:m.partner],[m.a?'AIRPORT OF DEPARTURE':'PORT OF LOADING',m.route.split(' → ')[0]],[m.a?'AIRPORT OF DESTINATION':'PORT OF DISCHARGE',m.route.split(' → ')[1]]]
- if(m.trip)cells.push([m.a?'FLIGHT':'VESSEL / VOYAGE',m.trip.name],['ETD → ETA',dayDate(m.trip.dep)+' → '+dayDate(m.trip.arr)],['MASTER',m.master],['HOUSE',m.imp||!['Booking','Pickup'].includes(m.title)?m.house:'Pending'])
- if(m.container&&m.trip)cells.push(['CONTAINER / SIZE',m.container+' / 20GP'],['SEAL',m.seal])
+ let t=m.typed||{},val=(k,v)=>m.draft?t[k]||'—':t[k]||v
+ let cells=[[money?'BILL TO':'SHIPPER',money?m.client:val('ship',m.sender||(m.imp?m.partner:m.client))],[money?'REFERENCE':'CONSIGNEE',money?m.qno||m.ref:val('cons',m.receiver||(m.imp?m.client:m.partner))],[m.a?'AIRPORT OF DEPARTURE':'PORT OF LOADING',m.route.split(' → ')[0]],[m.a?'AIRPORT OF DESTINATION':'PORT OF DISCHARGE',m.route.split(' → ')[1]]]
+ if(m.trip)cells.push([m.a?'FLIGHT':'VESSEL / VOYAGE',val('service',m.trip.name)],['ETD → ETA',val('depart',dayDate(m.trip.dep))+' → '+val('arrive',dayDate(m.trip.arr))],['MASTER',m.master],['HOUSE',m.imp||!['Booking','Pickup'].includes(m.title)?m.house:'Pending'])
+ if(m.container&&m.trip)cells.push(['CONTAINER / SIZE',val('box',m.container)+' / 20GP'],['SEAL',val('seal',m.seal)])
  let html='<article class="formdoc"><small>SHIFT　 /　 '+m.kind+'　 ·　 TRAINING COPY　　 '+m.time+'</small><h2>'+name+'</h2><b>'+m.ref+'　 '+(m.bkg||m.po||'')+'</b><div class="boxes">'+cells.map(([k,v])=>'<div><small>'+k+'</small>'+esc(v)+'</div>').join('')+'</div>'
- html+=table(['Description','Pieces','Gross kg','CBM',m.a?'Chargeable kg':m.container?'Equipment':'R/T'],[[m.goods,m.qty+' CTN',m.kg,m.cbm,m.weight+' '+m.unit]])
- if(money)html+=table(['Charge description','Qty','Rate','Amount KRW'],m.rows.length?m.rows:[['Agreed import charges','1','Flat',num(m.sale)]])+'<h3>TOTAL　 KRW '+num(m.sale)+'</h3>'+esc(m.terms)
+ html+=table(['Description','Pieces','Gross kg','CBM',m.a?'Chargeable kg':m.container?'Equipment':'R/T'],[[m.goods,m.qty+' CTN',m.kg,m.cbm,esc(m.container?m.weight:val('weight',m.weight))+' '+m.unit]])
+ if(money)html+=table(['Charge description','Qty','Rate','Amount KRW'],m.rows.length?m.rows:[['Agreed import charges','1','Flat',num(m.sale)]])+'<h3>TOTAL　 KRW '+num(m.sale)+'</h3>'+esc(m.terms)+'<p>'+esc(m.memo)+'</p>'
  else html+='<pre>'+esc(f.body.split('\n\n').slice(1).join('\n\n'))+'</pre>'
  return html+'<footer>SHIFT LOGISTICS　 /　 모의 서류 · 실무 사용 불가</footer></article>'
 }

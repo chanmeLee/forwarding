@@ -8,7 +8,7 @@ function load(){try{return JSON.parse(localStorage.getItem(key))}catch{return nu
 const role=m=>(m[0]=='S'?'해상':'항공')+' '+(m[1]=='E'?'수출':'수입')
 function start(mode,name){S={mode,name,day:1,min:0,mail:[],jobs:[],events:[],files:[],notes:'',chat:[],id:0,closed:false,speed:1};talk(name+' 씨, 첫 출근 환영해요! 메일부터 확인하고 답장해 주세요. 막히면 여기서 진행할 건을 골라 물어봐요.');addJob();scheduleDay();save()}
 function talk(body,mine=false,who=0,prompt,ref){
-S.chat.push({body,mine,who,prompt,ref,time:stamp(now()),unread:!mine});S.unread=S.chat.some(x=>x.unread)
+S.chat.push({day:S.day,body,mine,who,prompt,ref,time:stamp(now()),unread:!mine});S.unread=S.chat.some(x=>x.unread)
 }
 function file(j,title,body){return {meta:snapshot(j,title),name:title+'_'+j.ref+'.pdf',ref:j.ref,body:j.ref+'   /   '+j.route+'\n'+j.goods+' · '+j.qty+' CTN · '+j.kg+' kg · '+j.cbm+' CBM\n\n'+body}}
 function keep(f){S.files=S.files.filter(x=>x.name!==f.name);S.files.unshift(f);save()}
@@ -26,12 +26,11 @@ if(j.kind=='FCL'){
 }
 j.cost=j.lines.reduce((s,[k,p,q,c])=>s+Math.round(p*q*(c=='USD'?1400:1)),0)
 S.jobs.unshift(j)
-if(imp){j.trip=trips(j)[0];j.trip.dep=S.day-1||1;j.trip.arr=S.day+(a?0:1+n%3);if(j.container)j.free=j.trip.arr+3;j.sale=j.cost+90000;mail(j,'Pre-alert · '+j.route,'Dear '+S.name+',\nPlease confirm receipt of the attached pre-alert and check the arrival schedule.\n\nBest regards,\nPacific Desk',file(j,'Pre-alert',details(j)+'\nConsignee   '+j.client+'\nAgreed charge   KRW '+num(j.sale)),j.partner)}
+if(imp){j.trip=trips(j)[0];j.trip.dep=S.day-1||1;j.trip.arr=S.day+(a?0:1+n%3);if(j.container)j.free=j.trip.arr+3;j.sale=j.cost+(j.container?225000:j.a?90000:135000);mail(j,'Pre-alert · '+j.route,'Dear '+S.name+',\nPlease confirm receipt of the attached pre-alert and check the arrival schedule.\n\nBest regards,\nPacific Desk',file(j,'Pre-alert',details(j)+'\nConsignee   '+j.client+'\nAgreed charge   KRW '+num(j.sale)),j.partner)}
 else mail(j,'[견적 요청] '+j.route+' '+(a?'항공':j.kind)+' 운송','안녕하세요, '+S.name+' 담당자님.\n'+j.client+' 물류팀입니다.\n\n'+j.goods+' '+j.qty+'박스를 보내려고 합니다. 가능한 일정과 견적을 부탁드립니다. 상세 내역은 첨부했습니다.\n\n감사합니다.',file(j,'Packing List','Shipper   '+j.client+'\nCargo ready   '+dayDate(S.day+1)))
 }
-function trips(j){return [0,1].map(k=>({space:k?350:125,name:(j.a?['SK 701','SK 813']:['BLUE WAVE 017E','NOVA BAY 023E'])[k],dep:S.day+1+k,arr:S.day+1+k+(j.a?1:5)}))}
 function details(j){return j.trip.name+'\nETD '+dayDate(j.trip.dep)+'   ETA '+dayDate(j.trip.arr)+'\nMaster '+j.doc+'   '+j.master+'\nHouse '+j.doc+'   '+j.house+(j.container?'\nContainer   '+j.container+'   Seal   '+j.seal:'')}
-const hints={empty:'터미널에서 공컨테이너 반납을 등록하세요.',new:'메일에서 최신 의뢰를 열고 회신하세요.',rate:'ERP에서 포장명세서를 참고해 등록한 뒤 운임 탭에서 판매가를 정하고 견적서를 저장하세요.',quote:'메일로 견적서 PDF를 첨부해 화주에게 보내세요.',approved:'브라우저의 운송사 포털에서 일정을 골라 부킹하세요.',docs:'ERP에서 픽업을 등록하고 부킹 확인서의 Master 번호를 조회한 뒤 House 서류를 발행하세요.',inbound:'Pre-alert를 열어 ERP에 화물을 등록한 후 서류 탭에서 도착 안내서를 만드세요.',notice:'도착 안내서를 첨부해 화주에게 메일을 보내세요.',edi:'ERP 통합 EDI에서 Master 번호와 수출입 구분을 확인하고 자료를 생성하세요.',transit:'운송사 포털에서 일정을 확인하세요. 운송일이 되면 메일이 옵니다.',pre:'Pre-alert 파일을 첨부해 해외 파트너에게 메일을 보내세요.',release:'브라우저의 수입화물 조회에서 통관 상태를 확인하고 인도를 요청하세요.',delivery:'브라우저의 배차 메뉴에서 차량을 예약하세요.',bill:'ERP 청구관리에서 청구액을 확인하고 청구서를 발행하세요.',invoice:'청구서 파일을 첨부해 메일로 보내세요.',done:'이 건은 정산까지 끝났어요. 다른 건을 확인하세요.',delay:'변경 일정을 확인하고 고객에게 안내 메일을 보내세요.'}
+const hints={empty:'터미널에서 공컨테이너 반납을 등록하세요.',new:'메일에서 최신 의뢰를 열고 회신하세요.',rate:'운임 탭에서 사내 운임 매뉴얼을 열고, 배차비까지 고려해 판매가를 입력하세요.',quote:'메일로 견적서 PDF를 첨부해 화주에게 보내세요.',approved:'브라우저의 운송사 포털에서 일정을 골라 부킹하세요.',docs:'배차센터에서 픽업 요청서를 작성하고 부킹 확인서의 Master 번호를 조회한 뒤 House 서류를 발행하세요.',inbound:'Pre-alert를 열어 ERP에 화물을 등록한 후 서류 탭에서 도착 안내서를 만드세요.',notice:'도착 안내서를 첨부해 화주에게 메일을 보내세요.',edi:'ERP 통합 EDI에서 Master 번호와 수출입 구분을 확인하고 자료를 생성하세요.',transit:'운송사 포털에서 일정을 확인하세요. 운송일이 되면 메일이 옵니다.',pre:'Pre-alert 파일을 첨부해 해외 파트너에게 메일을 보내세요.',release:'브라우저의 수입화물 조회에서 통관 상태를 확인하고 인도를 요청하세요.',delivery:'브라우저의 배차 메뉴에서 차량을 예약하세요.',bill:'ERP 청구관리에서 청구액을 확인하고 청구서를 발행하세요.',invoice:'청구서 파일을 첨부해 메일로 보내세요.',done:'이 건은 정산까지 끝났어요. 다른 건을 확인하세요.',delay:'변경 일정을 확인하고 고객에게 안내 메일을 보내세요.'}
 function hint(j){
 if(j.phase=='release'&&j.customs&&!j.wait)return j.a?'공항 터미널에서 입고 수량을 대조하고 인도를 신청하세요.':'문서센터에서 D/O 발급을 신청하세요.'
 if(j.phase=='release'&&!j.wait)return j.a?'통관 조회에서 수리 내역을 반영하고 공항 터미널에서 입고 수량을 대조한 뒤 화물 인도를 신청하세요.':'통관 조회에서 수리 여부를 확인한 뒤 문서센터에서 D/O를 신청하세요.'
@@ -58,10 +57,11 @@ let [title,need,next]=({new:['RE: '+(j.imp?'Pre-alert':'운송 견적 문의'),'
 return {c,title,need,next,to:j.phase=='pre'||(j.imp&&j.phase=='new')?j.partner:j.client}
 }
 function send(j,i,f){let q=choices(j);if(!q||!q.c[i])return
+if(j.phase=='new'&&!j.imp)j.fast=i===1
 let en=q.to==j.partner,body=(en?'Dear Partner,':'안녕하세요, 담당자님.')+'\n\n'+q.c[i]+(j.phase=='delay'?'\n'+details(j):'')+'\n\n'+(en?'Best regards,':'감사합니다.')+'\n'+S.name+' | SHIFT'
 mail(j,q.title,body,f,q.to,true)
 let wrong=q.need&&(!f||f.name!==q.need+'_'+j.ref+'.pdf'||f.body!==j.out.body)
-later(j,wrong?'retry':j.phase=='quote'&&j.sale>j.cost*1.8?'nego':q.next,12+i*13+(en?32:0))}
+later(j,wrong?'retry':j.phase=='quote'&&j.sale>baseCost(j)*budgetFactor(j)?'nego':q.next,12+i*13+(en?32:0))}
 function receive(e){
 if(e.office)return officeEvent(e)
 if(e.msg){talk(e.msg,false,e.who||0);return}
@@ -71,12 +71,13 @@ if(p=='bill'&&j.imp&&j.container&&!j.returned){move(j,'empty');talk(j.ref+' 배�
 if(p=='retry'){let q=choices(j);mail(j,'RE: '+q.title,q.to==j.partner?'Could you resend the correct attachment?':'첨부파일이 없거나 해당 건의 자료와 다릅니다. 확인 후 다시 보내주세요.',null,q.to);return}
 if(p=='nego'){move(j,'rate');mail(j,'견적 조정 요청','예산을 초과합니다. 금액을 조정해서 다시 견적 부탁드립니다.');return}
 move(j,p)
+if(p=='approved')j.deadline=S.day+(j.a?2:6)+(j.fast?0:1)
 if(p=='docs')j.bkg='BK-'+j.ref
 if(p=='docs')mail(j,'Booking Confirmation','예약이 확정됐습니다. 첨부된 Master 번호와 일정을 확인해 주세요.',file(j,'Booking',details(j)),j.carrier)
 else if(p=='pre'){j.out=file(j,'Pre-alert',details(j));keep(j.out);mail(j,'출발 확인','화물이 출발했습니다. 해외 파트너에게 Pre-alert를 보내주세요. 파일은 내 문서에 저장했습니다.',null,j.carrier)}
 else if(p=='rate')mail(j,'RE: 운송 견적 문의',j.fast?'납기가 급합니다. 빠른 편으로 부탁드립니다.':'네, 확인 부탁드립니다. 운임 회신 기다리겠습니다.')
 else if(p=='inbound')mail(j,'RE: Pre-alert','Thank you. Please notify the consignee.',null,j.partner)
-else if(p=='approved')mail(j,'견적 승인','보내주신 견적으로 예약 진행 부탁드립니다.'+(j.fast?' 가장 빠른 편을 희망합니다.':''))
+else if(p=='approved')mail(j,'견적 승인','보내주신 견적으로 예약 진행 부탁드립니다.'+' '+dayDate(j.deadline)+'까지 도착 가능한 편으로 부탁드립니다.')
 else if(p=='release')mail(j,'도착 및 통관 확인','도착 화물의 통관이 완료됐습니다. 수입화물 조회에서 인도 절차를 진행하세요.',null,'한빛 관세사')
 else if(p=='delivery')mail(j,'인도 승인','반출이 가능합니다. 배송 차량을 예약해 주세요.',null,'터미널')
 else if(p=='bill')mail(j,j.imp?'배송 완료':'RE: Pre-alert',j.imp?'배송이 완료되었습니다. 정산 부탁드립니다.':'Received, thank you. Please proceed with billing.',null,j.imp?'운송팀':j.partner)

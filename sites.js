@@ -20,20 +20,13 @@ function portal(){
 }
 function carrierSite(j){
  if(j.trip)return flightFields(j)+'<div class="paper">'+esc(details(j))+'</div>'+B('터미널 조회','visit(4)')+' '+B('ERP 연결 내역','openRef("'+j.ref+'")')
- return '<h3>출발 일정</h3>'+table(['편명','출발','도착',j.a?'잔여 적재량':'접수','예약'],trips(j).map((s,i)=>[s.name,dayDate(s.dep),dayDate(s.arr),j.a?s.space+' kg':'OPEN',j.a&&s.space<j.weight?'공간 부족':j.phase=='approved'?B('BOOK','book('+i+')','primary'):'승인 대기']))+'<p>'+j.weight+' '+j.unit+' · '+j.goods+'</p>'
+ return schedules(j)
 }
 function customsSite(j){
  let ok=j.imp&&['release','delivery','empty','bill','invoice','done'].includes(j.phase)
  return table(['처리 구분','처리 현황'],[['적하목록',j.edi?'접수 완료':'접수 전'],[j.imp?'입항':'출항',j.imp?ok?'도착':'대기':j.phase=='pre'||j.phase=='bill'||j.phase=='invoice'||j.phase=='done'?'출발':'대기'],[j.imp?'수입신고':'수출서류',j.imp?ok?'수리':'심사 전':j.houseLink?'등록 완료':'미등록']])+(ok?j.customs?'수리 확인 완료　'+B(j.a?'공항 창고':'D/O 신청','visit('+(j.a?4:5)+')'):B('수리 내역 확인 및 ERP 반영','recordCustoms()','primary'):'')
 }
 function recordCustoms(){let j=cur('web');if(j.phase!='release')return;j.customs=stamp(now());j.history.push(j.customs+' · 통관 수리 확인');refresh()}
-function roadSite(j){
- if(!j.imp)return j.pickup?'<div class="paper">'+j.pickup.id+'　'+j.pickup.vendor+'\n'+j.pickup.place+' → '+j.pickup.dest+'\n'+esc(j.pickup.slot)+'</div>':B('ERP에서 픽업 등록','openRef("'+j.ref+'",7)')
- if(j.truck)return '<h3>'+esc(j.driver||'지정 차량')+'</h3>'+j.client+' 물류센터　·　'+(j.phase=='delivery'?'운송 중':'배송 완료')+(j.phase=='empty'?B('반납 확인','visit(4)'):'')
- if(j.phase!='delivery'||j.wait)return '인도 승인 이후 배차할 수 있습니다.'
- return '<h3>배송지　'+j.client+' 물류센터</h3>'+table(['운송사','차종','예정 소요','신청'],['세림운송','한빛물류'].map((n,i)=>[n,j.container?'컨테이너 트레일러':j.a?'1톤 탑차':'5톤 윙바디',i?'90분':'60분',B('배차','dispatchTruck('+i+')')]))
-}
-function dispatchTruck(i){let j=cur('web');if(j.wait||j.phase!='delivery')return;j.driver=['세림운송','한빛물류'][i];delivery(1)}
 function fxSite(){return '<h2>'+dayDate(S.day)+' · USD / KRW</h2><div class="fx">₩ 1,400.00</div><p>이번 연습의 고정환율입니다.</p><input type="number" placeholder="USD" oninput="this.nextElementSibling.textContent=num(Math.round(this.value*1400))+&quot; 원&quot;"> <b>0 원</b>'}
 function gateSite(j){
  if(!j.trip)return '부킹 확정 후 조회할 수 있습니다.'
@@ -69,6 +62,7 @@ function releaseCargo(){
  let j=cur('web')
  if(!j.customs)return toast('통관 조회에서 수리 내역을 먼저 확인하세요.','visit(1)')
  if(j.a&&+j.entry.received!=j.qty)return toast('입고 수량을 확인하세요.')
- delivery(0)
+ if(j.phase!='release'||j.wait)return
+ j.cleared=true;later(j,'delivery',15);refresh();toast('인도 신청을 접수했습니다.')
 }
 function returnBox(){let j=cur('web');if(j.phase!='empty')return;j.returned=stamp(now());j.history.push(j.returned+' · 공컨테이너 반납');move(j,'bill');refresh()}
