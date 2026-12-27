@@ -1,4 +1,4 @@
-const chargeNames={OF:'Ocean Freight',AF:'Air Freight',SEC:'Security',TH:'Terminal Handling',CF:'CFS',AWB:'AWB Fee',DF1:'Document Fee',DO1:'D/O Fee'}
+const chargeNames={SL:'Seal Fee',OF:'Ocean Freight',AF:'Air Freight',SEC:'Security',TH:'Terminal Handling',CF:'CFS',AWB:'AWB Fee',DF1:'Document Fee',DO1:'D/O Fee'}
 function menuTab(t){selected.tab=t;draw('erp')}
 function flightFields(j){
 const a=j.a, [from,to]=j.route.split(' → ')
@@ -8,7 +8,7 @@ function amounts(j){
 return j.lines.map(([code,buy,q,c],i)=>{
 let sell=String(j.entry['sell'+i]??'').trim().replaceAll(',',''),fx=c=='USD'?1400:1
 let valid=/^\d+(\.\d{1,2})?$/.test(sell)&&+sell<1e9
-return {code,buy,q,c,sell,unit:i===0||i===1||(!j.a&&i===2)?j.unit:j.a?'AWB':'B/L',cost:Math.round(buy*q*fx),total:valid?Math.round(+sell*q*fx):null}
+return {code,buy,q,c,sell,unit:j.container?(i===3?'B/L':'20GP'):i===0||i===1||(!j.a&&i===2)?j.unit:j.a?'AWB':'B/L',cost:Math.round(buy*q*fx),total:valid?Math.round(+sell*q*fx):null}
 })
 }
 function rates(j){
@@ -33,31 +33,32 @@ let body=j.qno+'　'+j.client+'　'+j.entry.terms+'\n'+amounts(j).map(x=>x.code+
 issue(j,'quote','Quotation',body)
 }
 function connect(j){
-return '<h3>OTHER　/　연결 내역</h3>'+table(['구분','번호'],[['REF',j.ref],['QUOTATION',j.qno||'—'],['BOOKING',j.bkg||'—'],['PICK-UP',j.pickup?.id||'—'],['Master '+j.doc,j.masterLink||'—'],['House '+j.doc,j.houseLink||'—']])+(j.trip?flightFields(j):'')+S.files.map((f,i)=>f.ref==j.ref?B('▤ '+esc(f.name),'preview('+i+')','list'):'').join('')
+return '<h3>OTHER　/　연결 내역</h3>'+table(['구분','번호'],[['REF',j.ref],['PO',j.po],['QUOTATION',j.qno||'—'],['BOOKING',j.bkg||'—'],['PICK-UP',j.pickup?.id||'—'],['Master '+j.doc,j.masterLink||'—'],['House '+j.doc,j.houseLink||'—']])+(j.trip?flightFields(j):'')+S.files.map((f,i)=>f.ref==j.ref?B('▤ '+esc(f.name),'preview('+i+')','list'):'').join('')
 }
 function bookingPage(j){
 if(j.imp)return connect(j)
 if(!j.trip)return '<p>'+hint(j)+'</p>'+B('운송사 일정 조회','portalForJob()')
-return '<h3>BOOKING　'+(j.bkg||'확정 대기')+'</h3>'+flightFields(j)+(j.pickup?'<div class="paper">'+j.pickup.id+'\n'+j.pickup.place+' → '+j.pickup.dest+'\n'+j.pickup.slot+' · '+j.pickup.vendor+'</div>':j.bkg?'<p>화물 픽업　/　'+j.client+' 물류센터 → '+(j.a?'인천공항 화물터미널':'부산 CFS')+'</p>'+selectField(j,'slot','출발 전 픽업',[dayDate(j.trip.dep-1)+' 14:00',dayDate(j.trip.dep)+' 08:00'])+selectField(j,'vendor','운송사',['한빛운송','세림트럭'])+B('픽업 요청서 저장','pickup()','action'):'예약 확정 메일을 기다려 주세요.')
+return '<h3>BOOKING　'+(j.bkg||'확정 대기')+'</h3>'+flightFields(j)+(j.pickup?'<div class="paper">'+j.pickup.id+'\n'+j.pickup.place+' → '+j.pickup.dest+'\n'+j.pickup.slot+' · '+j.pickup.vendor+'</div>':j.bkg?'<p>화물 픽업　/　'+j.client+' 물류센터 → '+(j.a?'인천공항 화물터미널':j.container?'부산 CY':'부산 CFS')+'</p>'+selectField(j,'slot','출발 전 픽업',[dayDate(j.trip.dep-1)+' 14:00',dayDate(j.trip.dep)+' 08:00'])+selectField(j,'vendor','운송사',['한빛운송','세림트럭'])+B('픽업 요청서 저장','pickup()','action'):'예약 확정 메일을 기다려 주세요.')
 }
 function portalForJob(){selected.web=cur('erp').ref;selected.site=0;launch('web');draw('web')}
 function pickup(){
 let j=cur('erp'),{slot,vendor}=j.entry
 if(!slot||!vendor||!j.bkg||j.pickup||j.phase!='docs')return toast('예약 확정 후 픽업 시간과 운송사를 지정하세요.')
-j.pickup={id:'PU-'+j.ref,place:j.client+' 물류센터',dest:j.a?'인천공항 화물터미널':'부산 CFS',slot,vendor}
+j.pickup={id:'PU-'+j.ref,place:j.client+' 물류센터',dest:j.a?'인천공항 화물터미널':j.container?'부산 CY':'부산 CFS',slot,vendor}
 keep(file(j,'Pickup',j.bkg+' / '+j.pickup.id+'\n'+j.pickup.place+' → '+j.pickup.dest+'\n'+slot+' · '+vendor))
 j.history.push(stamp(now())+' · 픽업 요청서 저장');selected.tab=2;refresh()
 }
 function transport(j){
 if(!j.trip||!j.registered||(!j.imp&&!j.bkg))return '<p>'+hint(j)+'</p>'
 if(!j.imp&&!j.pickup&&j.phase=='docs')return bookingPage(j)
+if(!j.imp&&j.phase=='docs'&&!j.gate)return B('터미널에서 반입 확인','visit(4,"'+j.ref+'")','action')
 let active=['docs','inbound'].includes(j.phase)
 return '<h3>MASTER　/　M'+j.doc+'</h3>'+(j.masterLink?'<b>'+j.masterLink+'　·　'+j.carrier+'</b>'+flightFields(j)+'<hr><h3>HOUSE　/　H'+j.doc+'</h3><p>'+j.client+'　·　'+j.goods+'　/　'+j.qty+' CTN　/　'+j.kg+' KG　/　'+j.weight+' '+j.unit+'</p>'+(active?input(j,'house','H'+j.doc+' No.')+(j.a?input(j,'mark','Mark & No.')+input(j,'handling','Handling Info'):'')+'<p class="muted">수입은 Pre-alert의 House 번호를 입력하세요. 수출은 비워 두면 자동으로 부여됩니다.</p>'+B(j.imp?'House 등록 및 A/N 발행':'House 발행','documentJob()','action'):'등록 완료　'+(j.houseLink||j.house)):input(j,'master','M'+j.doc+' No.')+B('공통 정보 조회','linkMaster()','action')+'<p>부킹 확인서 또는 Pre-alert에서 Master 번호를 확인하세요.</p>')
 }
 function linkMaster(){let j=cur('erp');if(!j.trip||!j.registered||j.entry.master?.trim().toUpperCase()!=j.master)return toast('현재 REF의 Master 번호를 확인하세요.');j.masterLink=j.entry.master=j.master;refresh()}
 function documentJob(){
 let j=cur('erp'),e=j.entry
-if(!j.registered||!['docs','inbound'].includes(j.phase)||j.masterLink!==j.master||(!j.imp&&!j.pickup))return toast('픽업 및 Master 연결 상태를 확인하세요.')
+if(!j.registered||!['docs','inbound'].includes(j.phase)||j.masterLink!==j.master||(!j.imp&&(!j.pickup||!j.gate)))return toast('픽업 및 Master 연결 상태를 확인하세요.')
 let h=e.house?.trim().toUpperCase()||(!j.imp?j.house:'')
 if(j.imp&&h!==j.house)return toast('Pre-alert의 House 번호를 확인하세요.')
 if(!(j.a?/^[A-Z0-9]{1,12}$/:/^[A-Z0-9]{1,20}$/).test(h)||S.jobs.some(x=>x!==j&&x.house===h))return toast('중복되거나 형식이 잘못된 House 번호입니다.')
@@ -71,11 +72,11 @@ function erp(){
 let j=cur('erp'),t=selected.tab||0
 let labels=['화물 등록','운임 · RATE','M / H '+j.doc,'통합 EDI','청구관리','처리 이력','OTHER · 연결 조회',j.imp?'도착 정보':'BOOKING · 픽업','화물 상태 조회']
 let pages=[
-()=>'<h3>'+role(S.mode)+'　/　화물 등록</h3>'+(j.registered?table(['수량','중량','부피','과금'],[[j.qty+' CTN',j.kg+' KG',j.cbm+' CBM',j.weight+' '+j.unit]]):input(j,'qty','수량 CTN')+input(j,'kg','중량 KG')+input(j,'cbm','부피 CBM')+'<hr>'+B('자료저장 (F3)','reg()','action')),
+()=>'<h3>'+role(S.mode)+'　/　화물 등록</h3>'+ (j.registered?j.customer+' · '+j.client:input(j,'customer','거래처 코드')+B('거래처 조회','customerLookup()')+'<hr>')+(j.registered?table(['수량','중량','부피','과금'],[[j.qty+' CTN',j.kg+' KG',j.cbm+' CBM',j.weight+' '+j.unit]]):input(j,'qty','수량 CTN')+input(j,'kg','중량 KG')+input(j,'cbm','부피 CBM')+'<hr>'+B('자료저장 (F3)','reg()','action')),
 ()=>pricePage(j),()=>transport(j),
-()=>'<h3>MANIFEST　/　모의 신고</h3>'+table(['Master','House','상태'],[[j.masterLink||'—',j.houseLink||'—',j.edi?'접수 성공':j.ready?'자료 생성 완료':'대기']])+(j.phase=='edi'?selectField(j,'dir','구분',['IN','OUT'])+B('자료생성','edi(false)')+' '+B('모의 전송','edi(true)','action'):''),
+()=>'<h3>MANIFEST　/　모의 신고</h3>'+table(['Master','House','상태'],[[j.masterLink||'—',j.houseLink||'—',j.edi?'접수 성공':j.ready?'자료 생성 완료':'대기']])+(j.phase=='edi'?selectField(j,'dir','구분',['IN','OUT'])+B('자료생성','edi(false)')+' '+B('모의 전송','edi(true)','action'):'')+(j.ediLog?table(['처리 시각','전송 이력'],j.ediLog.map(x=>[x.time,x.state])):''),
 ()=>grid(j)+'<p>매출　'+(j.sale?'₩ '+num(j.sale)+'　/　차익 ₩ '+num(j.sale-j.cost):'미확정')+'</p>'+(j.phase=='bill'?input(j,'amount','청구 총액')+B('청구서 발행 (F6)','bill()','action'):'')+'<hr>누적 정산 이익　₩ '+num(S.jobs.reduce((s,x)=>s+(x.phase=='done'?x.sale-x.cost:0),0)),
-()=>j.history.map(h=>'<p>'+esc(h)+'</p>').join('')||'처리 내역 없음',()=>connect(j),()=>bookingPage(j),
+()=>j.history.map(h=>'<p>'+esc(h)+'</p>').join('')||'처리 내역 없음',()=>connect(j)+(j.phase=='release'?B('통관 진행 조회','visit(1,"'+j.ref+'")'):'')+faq(j),()=>bookingPage(j),
 ()=>table(['REF','거래처','House','EDI','정산'],S.jobs.map(x=>[B(x.ref,'selected.erp="'+x.ref+'";menuTab(6)'),x.client,x.houseLink||'—',x.edi?'접수':'대기',x.phase=='done'?'완료':'진행 중']))]
-return '<div class="split erp"><aside class="side"><b>▾ '+(j.a?'항공':'해운')+'포워딩관리</b><hr>'+[8,0,1,6,7,2,3,4,5].map(i=>B('▸　'+labels[i],'menuTab('+i+')',i==t?'sel':'')).join('')+'</aside><div class="main"><div class="refbar">'+pick('erp')+'　'+j.route+'　·　'+j.goods+'</div>'+pages[t]()+'<hr><p class="muted">'+hint(j)+'</p></div></div>'
+return '<div class="split erp"><aside class="side"><b>▾ '+(j.a?'항공':'해운')+'포워딩관리</b><hr>'+[8,0,1,6,7,2,3,4,5].map(i=>B('▸　'+labels[i],'menuTab('+i+')',i==t?'sel':'')).join('')+'</aside><div class="main"><div class="refbar">'+searchCargo('erp')+j.po+'　'+j.route+'　·　'+j.goods+'</div>'+pages[t]()+'<hr><p class="muted">'+hint(j)+'</p></div></div>'
 }
